@@ -218,3 +218,43 @@ test('separate travel and price limits and prevent stale approvals', async () =>
   assert.equal((await say(a, 'I need vegan food')).kind, 'refuse')
   assert.equal((await say(a, 'yes')).kind, 'clarify')
 })
+
+test('Hyderabad chicken biryani survives legacy dropdown values in the allergy list', async () => {
+  const token = await fresh()
+  const profile = await request(
+    '/api/profile',
+    token,
+    {
+      city: 'Hyderabad',
+      diet: 'nonveg',
+      budget: 595,
+      allergens: ['Hyderabad', 'nonveg', 'bengaluru', 'veg', 'peanut', 'tree_nut'],
+    },
+    200,
+    'PUT',
+  )
+  assert.deepEqual(profile.allergens, ['peanut', 'tree_nut'])
+  const reply = await say(token, 'order one chicken biryani')
+  assert.equal(reply.kind, 'preview')
+  assert.equal(reply.preview.items.length, 1)
+  const [dish] = reply.preview.items
+  assert.match(dish.name, /Hyderabadi Chicken Biryani/)
+  assert.equal(dish.quantity, 1)
+  assert.ok(reply.preview.total <= 595)
+  assert.equal((await request('/api/me', token)).orders.length, 0)
+})
+
+test('chicken biryani respects the diet and genuine allergies after profile repair', async () => {
+  for (const diet of ['veg', 'jain', 'eggetarian', 'nonveg']) {
+    const token = await fresh({
+      city: 'Hyderabad',
+      diet,
+      budget: 595,
+      allergens: ['Hyderabad', diet, ...(diet === 'nonveg' ? ['chicken'] : [])],
+    })
+    const reply = await say(token, 'order one chicken biryani')
+    assert.equal(reply.kind, 'refuse')
+    if (diet !== 'nonveg') assert.match(reply.text, /Diet in Preferences/)
+    assert.equal((await request('/api/cart', token)).total, 0)
+  }
+})

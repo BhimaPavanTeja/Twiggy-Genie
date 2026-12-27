@@ -282,11 +282,12 @@ function App() {
   }
   function form(e) {
     e.preventDefault()
-    const values = Object.fromEntries(new FormData(e.target))
+    const fields = new FormData(e.currentTarget)
+    const values = Object.fromEntries(fields)
     act(async () => {
       if (modal === 'Preferences') {
         values.budget = Number(values.budget)
-        values.allergens = Array.from(e.target.querySelectorAll(':checked')).map((i) => i.value)
+        values.allergens = fields.getAll('allergens')
         await api('profile', values, 'PUT')
       } else {
         const { token } = await api(modal === 'Sign in' ? 'login' : 'signup', values)
@@ -683,7 +684,12 @@ function App() {
                       ]),
                     ].map((a) => (
                       <label key={a}>
-                        <input type="checkbox" defaultChecked={p.allergens.includes(a)} value={a} />
+                        <input
+                          type="checkbox"
+                          name="allergens"
+                          defaultChecked={p.allergens.includes(a)}
+                          value={a}
+                        />
                         {a.replace('_', ' ')}
                       </label>
                     ))}

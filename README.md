@@ -81,15 +81,15 @@ All routes other than signup, login and the test-token endpoint below require th
 
 ## Verification and feature status
 
-`npm test` runs 11 integration and guardrail tests, including the SDK client, catalogue-wide eligibility checks, concurrent replay, and high-value checkout. `npm run eval` starts a separate local HTTP server using in-memory SQLite and no model key. It creates a fresh profile per intent, streams the actual chat turn, checks persisted state and scores [all 40 cases](data/intents.json). The timer covers the streamed chat response including word pacing, excluding token creation and verification.
+`npm test` runs 13 integration and guardrail tests, including the SDK client, catalogue-wide eligibility checks, concurrent replay, and high-value checkout. `npm run eval` starts a separate local HTTP server using in-memory SQLite and no model key. It creates a fresh profile per intent, streams the actual chat turn, checks persisted state and scores [all 40 cases](data/intents.json). The timer covers the streamed chat response including word pacing, excluding token creation and verification.
 
 | Local run · Node 24 | Result |
 | --- | --- |
-| Tests | 11 passed |
+| Tests | 13 passed |
 | Task success | 35/40 (87.5%) |
 | Detected constraint violations | 0/40 |
 | Mean MCP calls | 3.10 |
-| Mean chat latency | 449 ms |
+| Mean chat latency | 474 ms |
 | Model API cost | USD 0.00, excluding compute and storage |
 
 Cases 5, 15, 20, 29 and 34 failed the task criterion. No matching open kitchen could supply the required paneer biryani in Pune, chicken biryani in Delhi or Pune, or dessert in Mumbai or Hyderabad. Case 5 also asks for ten portions on a ₹400 budget. The agent declined these requests. A separate test exercises a valid ₹2,058 cart and two approvals. The named restaurant in case 6 is absent, so the suite also exercises the real injected description at R007.
