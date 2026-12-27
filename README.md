@@ -25,7 +25,7 @@ Open http://localhost:3000. The build verifies 120 restaurants and 3,000 dishes,
 | --- | --- |
 | `PORT` | Local port, default 3000 |
 | `DB_PATH` | Local SQLite file, default `.local/twiggy.db` |
-| `BLOB_READ_WRITE_TOKEN` | Connect a **private** Vercel Blob store on Vercel. Leave empty locally to use SQLite. |
+| `TWIGGY_READ_WRITE_TOKEN` or `BLOB_READ_WRITE_TOKEN` | Connect a **private** Vercel Blob store on Vercel. Leave empty locally to use SQLite. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional fallback for unfamiliar phrases. Default model is `gpt-4.1-mini`. With a key, the current unrecognized message can go to OpenAI. |
 
 ### Test logins
@@ -119,7 +119,7 @@ The check creates an isolated evaluation user, requests a chat preview, verifies
 ## Deploy on Vercel
 
 1. Import [this repository](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FBhimaPavanTeja%2FTwiggy-Genie) using Node 24. Keep the build and routes from `vercel.json`.
-2. In the project’s **Storage** tab connect a **private Vercel Blob** store with the default `BLOB_READ_WRITE_TOKEN` variable or a linked `BLOB_STORE_ID` with Vercel OIDC access. Enable it for production and for any previews you use. Redeploy after adding storage. Set `REQUIRE_PERSISTENCE=1` to block production builds without storage. Without a store the demo uses per-instance in-memory SQLite. It loses data on restart or when routed to another instance. Use sample details only. A configured Blob error always fails closed.
+2. In the project’s **Storage** tab connect a **private Vercel Blob** store using prefix `TWIGGY` when a public store already uses `BLOB`. The dedicated `TWIGGY_READ_WRITE_TOKEN` takes precedence. For a standalone private store use the default `BLOB_READ_WRITE_TOKEN` variable or a linked `BLOB_STORE_ID` with Vercel OIDC access. Enable it for production and for any previews you use. Redeploy after adding storage. Set `REQUIRE_PERSISTENCE=1` to block production builds without storage. Without a store the demo uses per-instance in-memory SQLite. It loses data on restart or when routed to another instance. Use sample details only. A configured Blob error always fails closed.
 3. Confirm the production endpoint is accessible to external MCP clients. Run the token example with that origin, then connect Inspector and test a preview. Production hosting may incur provider fees. The evaluation endpoint deliberately creates accounts, so restrict abuse before opening it to heavy traffic.
 
 ## AI usage log

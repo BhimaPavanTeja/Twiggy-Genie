@@ -4,6 +4,7 @@ import restaurants from '../data/restaurants.json' with { type: 'json' }
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 process.env.DB_PATH = ':memory:'
+delete process.env.TWIGGY_READ_WRITE_TOKEN
 delete process.env.BLOB_READ_WRITE_TOKEN
 delete process.env.BLOB_STORE_ID
 delete process.env.VERCEL
