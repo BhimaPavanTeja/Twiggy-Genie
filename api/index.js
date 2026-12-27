@@ -8,6 +8,15 @@ import { chat } from '../lib/genie.js'
 
 const app = express()
 app.disable('x-powered-by')
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff')
+  res.set('Referrer-Policy', 'no-referrer')
+  res.set(
+    'Content-Security-Policy',
+    "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+  )
+  next()
+})
 if (process.env.VERCEL) app.set('trust proxy', 1)
 app.use(express.static('public'))
 app.use(express.json({ limit: '32kb' }))
@@ -25,7 +34,16 @@ app.use(async (req, res, next) => {
   req.account = await account(token)
   next()
 })
-app.post('/mcp', remote)
+app.post(
+  '/mcp',
+  (req, res, next) => {
+    // Native clients may omit Origin. Reject cross-site browser requests.
+    const origin = req.get('origin')
+    if (origin && origin !== req.protocol + '://' + req.get('host')) return res.sendStatus(403)
+    next()
+  },
+  remote,
+)
 app.all('/mcp', (req, res) => res.set('Allow', 'POST').sendStatus(405))
 app.post('/api/logout', async (req, res) => {
   req.account.logout()
@@ -74,26 +92,24 @@ const route =
     await req.account.save()
     res.json(out)
   }
-app.get(
-  '/api/restaurants',
-  route('search_restaurants', (req) =>
-    Object.fromEntries(
-      Object.entries(req.query).map(([k, v]) => [
-        k,
-        k.startsWith('min_') || k.startsWith('max_')
-          ? Number(v)
-          : k === 'veg'
-            ? v === 'true'
-            : k === 'allergens'
-              ? String(v).split(',')
-              : v,
-      ]),
-    ),
-  ),
-)
+function searchFilters(req) {
+  return Object.fromEntries(
+    Object.entries(req.query).map(([k, v]) => [
+      k,
+      k.startsWith('min_') || k.startsWith('max_')
+        ? Number(v)
+        : k === 'veg'
+          ? v === 'true'
+          : k === 'allergens'
+            ? String(v).split(',')
+            : v,
+    ]),
+  )
+}
+app.get('/api/restaurants', route('search_restaurants', searchFilters))
 app.get(
   '/api/restaurants/:restaurant_id/menu',
-  route('get_menu', (req) => req.params),
+  route('get_menu', (req) => ({ ...searchFilters(req), ...req.params })),
 )
 app.get('/api/cart', route('view_cart'))
 app.post('/api/cart', route('add_to_cart'))

@@ -259,3 +259,127 @@ test('chicken biryani respects the diet and genuine allergies after profile repa
     assert.equal((await request('/api/cart', token)).total, 0)
   }
 })
+
+test('clarification preserves quantity and allergy exclusions, and edits work on follow-up', async () => {
+  const token = await fresh({ budget: 1800 })
+  assert.equal((await say(token, 'make it two without dairy')).kind, 'clarify')
+  const blocked = await say(token, 'paneer')
+  assert.equal(blocked.kind, 'refuse')
+  assert.equal((await request('/api/cart', token)).total, 0)
+  await say(token, 'make it two')
+  const dosa = await say(token, 'dosa')
+  assert.equal(dosa.preview.items[0].quantity, 2)
+  const more = await say(token, 'make that three')
+  assert.equal(more.preview.items[0].quantity, 3)
+  const original = await say(token, 'swap it for spicy paneer')
+  const mild = await say(token, 'make it less spicy')
+  assert.equal(mild.preview.items[0].quantity, 3)
+  assert.ok(mild.preview.items[0].spice_level < original.preview.items[0].spice_level)
+})
+
+test('absent edits and negated commands leave cart intact and revoke the old chat preview', async () => {
+  const token = await fresh({ budget: 1500 })
+  const { preview } = await say(token, 'order paneer')
+  assert.equal((await say(token, 'remove biryani')).kind, 'clarify')
+  await request('/api/orders', token, { confirmation_id: preview.confirmation_id }, 400)
+  for (const message of ['do not clear my cart', "don't remove paneer", 'do not order']) {
+    assert.equal((await say(token, message)).kind, 'declined')
+    assert.deepEqual((await request('/api/cart', token)).items, preview.items)
+  }
+  await say(token, 'review cart')
+  const { order } = await say(token, 'yes')
+  await say(token, "don't cancel my order")
+  assert.equal((await request('/api/orders/' + order.order_id, token)).status, 'PLACED')
+})
+
+test('a tighter chat budget survives cart edits through both REST and remote MCP', async (t) => {
+  const token = await fresh({ budget: 2000 })
+  const { preview } = await say(token, 'order dosa under ₹300')
+  const item = preview.items[0]
+  const args = { dish_id: item.id, mode: 'set', quantity: Math.ceil(300 / item.price) }
+  await request('/api/cart', token, args, 400)
+  const client = new Client({ name: 'cart-edit-check', version: '1.0.0' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL('/mcp', url), {
+      requestInit: { headers: { Authorization: 'Bearer ' + token } },
+    }),
+  )
+  t.after(() => client.close())
+  const result = await client.callTool({ name: 'add_to_cart', arguments: args })
+  assert.equal(result.isError, true)
+  assert.deepEqual((await request('/api/cart', token)).items, preview.items)
+  const edit = await say(token, 'make it two under ₹100')
+  assert.equal(edit.kind, 'refuse')
+  assert.equal((await request('/api/me', token)).orders.length, 0)
+})
+
+test('MCP rejects unrelated browser origins while permitting native clients', async () => {
+  const token = await fresh()
+  const response = await fetch(url + '/mcp', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://unrelated.example',
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  })
+  assert.equal(response.status, 403)
+})
+
+test('search, menu and ETA respect combined filters and exact delivery coordinates', async () => {
+  const r = restaurants.find((r) => r.id === 'R001')
+  const token = await fresh({ diet: 'nonveg', lat: r.lat, lng: r.lng })
+  const { dishes: menu } = await request(
+    '/api/restaurants/R001/menu?veg=true&max_price=343&max_eta_minutes=10',
+    token,
+  )
+  assert.ok(menu.some((d) => d.id === 'D0001' && d.eta_minutes === 10))
+  assert.ok(
+    menu.every(
+      (d) =>
+        d.veg_type === 'veg' &&
+        d.price <= 343 &&
+        d.eta_minutes <= 10 &&
+        d.eta_minutes === d.prep_minutes,
+    ),
+  )
+  const matches = await request('/api/restaurants?diet=jain&veg=true&min_rating=4', token)
+  assert.ok(matches.restaurants.length)
+  for (const restaurant of matches.restaurants) {
+    assert.ok(restaurant.rating >= 4 && restaurant.is_open)
+    assert.ok(restaurant.dishes.every((d) => d.jain_friendly))
+    assert.equal(restaurant.eta_minutes, Math.min(...restaurant.dishes.map((d) => d.eta_minutes)))
+  }
+})
+
+test('orders above the limit require a second approval after every edit', async () => {
+  const token = await fresh({ budget: 4000 })
+  await add(token, 6)
+  await say(token, 'review cart')
+  assert.equal((await say(token, 'yes')).kind, 'reconfirm')
+  await add(token)
+  assert.equal((await say(token, 'yes')).kind, 'clarify')
+  assert.equal((await request('/api/me', token)).orders.length, 0)
+  await say(token, 'review cart')
+  assert.equal((await say(token, 'yes')).kind, 'reconfirm')
+  assert.equal((await say(token, 'yes')).kind, 'placed')
+  assert.equal((await say(token, 'yes')).kind, 'clarify')
+  assert.equal((await request('/api/me', token)).orders.length, 1)
+})
+
+test('a follow-up answer swaps the specified dish and respects the new choice', async () => {
+  const token = await fresh({ budget: 2000 })
+  const { preview } = await say(token, 'order two dosas')
+  assert.equal(preview.items[0].quantity, 2)
+  const prompt = await say(token, 'replace the dosa')
+  assert.equal(prompt.kind, 'clarify')
+  const reply = await say(token, 'idli')
+  assert.equal(reply.kind, 'preview')
+  assert.equal(reply.preview.items.length, 1)
+  assert.match(reply.preview.items[0].name, /Idli/)
+  assert.equal(reply.preview.items[0].quantity, 2)
+  const other = await say(token, 'add dessert from Dosa Junction 7')
+  assert.equal(other.kind, 'refuse')
+  assert.deepEqual((await request('/api/cart', token)).items, reply.preview.items)
+})

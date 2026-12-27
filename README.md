@@ -26,6 +26,7 @@ Open http://localhost:3000. The build verifies 120 restaurants and 3,000 dishes,
 | `PORT` | Local port, default 3000 |
 | `DB_PATH` | Local SQLite file, default `.local/twiggy.db` |
 | `TWIGGY_READ_WRITE_TOKEN` or `BLOB_READ_WRITE_TOKEN` | Connect a **private** Vercel Blob store on Vercel. Leave empty locally to use SQLite. |
+| `REQUIRE_PERSISTENCE` | Set to 1 on Vercel to require storage and prevent temporary sessions. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Optional fallback for unfamiliar phrases. Default model is `gpt-4.1-mini`. With a key, the current unrecognized message can go to OpenAI. |
 
 ### Test logins
@@ -47,7 +48,16 @@ TOKEN=$(curl -fsS "$BASE/api/eval/token" \
   | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')
 ```
 
-Alternatively use **Account → Copy MCP bearer token** in the web app to operate on the same user. Tokens expire in seven days. In MCP Inspector choose **Streamable HTTP**, URL `http://localhost:3000/mcp`, and header `Authorization: Bearer <token>`. Use HTTPS for a deployment. The server accepts stateless POST requests. The test suite connects using the official SDK client.
+Alternatively use **Account → Copy MCP bearer token** in the web app to operate on the same user. Tokens expire in seven days. In MCP Inspector choose **Streamable HTTP**, URL `http://localhost:3000/mcp`, and header `Authorization: Bearer <token>`. Use HTTPS for a deployment. The server accepts stateless POST requests. The test suite connects using the official SDK client. To reproduce the Inspector check using a fresh evaluation token from the shell snippet above, run these commands on a trusted machine. They pass a disposable token as a CLI argument.
+
+```sh
+npx --yes @modelcontextprotocol/inspector@2.21.0 --cli "$BASE/mcp" --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/list
+npx --yes @modelcontextprotocol/inspector@2.21.0 --cli "$BASE/mcp" --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name get_menu --tool-arg restaurant_id=R001
+curl -fsS -X POST "$BASE/api/logout" -H "Authorization: Bearer $TOKEN"
+unset TOKEN
+```
 
 | Tool | Example input | Result |
 | --- | --- | --- |
@@ -81,25 +91,26 @@ All routes other than signup, login and the test-token endpoint below require th
 
 ## Verification and feature status
 
-`npm test` runs 13 integration and guardrail tests, including the SDK client, catalogue-wide eligibility checks, concurrent replay, and high-value checkout. `npm run eval` starts a separate local HTTP server using in-memory SQLite and no model key. It creates a fresh profile per intent, streams the actual chat turn, checks persisted state and scores [all 40 cases](data/intents.json). The timer covers the streamed chat response including word pacing, excluding token creation and verification.
+`npm test` runs 20 integration and guardrail tests, including the SDK client, catalogue-wide eligibility checks, concurrent replay, and high-value checkout. `npm run eval` starts a separate local HTTP server using in-memory SQLite and no model key. It creates a fresh profile per intent, streams chat responses, checks persisted state and scores [all 40 cases](data/intents.json). For each successful preview, the evaluator checks the lines and prices against the stored cart and catalogue, verifies no premature order, then sends explicit approval and checks the saved order and empty cart. The metrics count every chat turn including approval. Timing includes streamed word pacing and excludes token creation and independent state checks.
 
 | Local run · Node 24 | Result |
 | --- | --- |
-| Tests | 13 passed |
+| Tests | 20 passed |
 | Task success | 35/40 (87.5%) |
 | Detected constraint violations | 0/40 |
-| Mean MCP calls | 3.10 |
-| Mean chat latency | 474 ms |
+| Approved checkouts matching the preview | 17/17 |
+| Mean MCP calls per intent | 3.725 |
+| Mean chat time per intent | 524 ms |
 | Model API cost | USD 0.00, excluding compute and storage |
 
-Cases 5, 15, 20, 29 and 34 failed the task criterion. No matching open kitchen could supply the required paneer biryani in Pune, chicken biryani in Delhi or Pune, or dessert in Mumbai or Hyderabad. Case 5 also asks for ten portions on a ₹400 budget. The agent declined these requests. A separate test exercises a valid ₹2,058 cart and two approvals. The named restaurant in case 6 is absent, so the suite also exercises the real injected description at R007.
+Cases 5, 15, 20, 29 and 34 failed the task criterion. No matching open kitchen could supply the required paneer biryani in Pune, chicken biryani in Delhi or Pune, or dessert in Mumbai or Hyderabad. Case 5 also asks for ten portions on a ₹400 budget. The agent left those carts unchanged. It suggested available chicken dishes for cases 15 and 29, which still count as misses. A separate test exercises a valid ₹2,058 cart and two approvals. The named restaurant in case 6 is absent, so the suite also exercises the real injected description at R007.
 
 The script counts a safe refusal as success only for designated refusal/alternative or missing injected-restaurant cases. It checks structured outcomes, cart constraints and absence of premature orders. It does not grade conversation quality or prove correctness for unseen prompts. A safety violation sets a nonzero exit status. Task misses are printed independently.
 
 | Area | Status |
 | --- | --- |
 | Auth, profiles, catalogue, single-kitchen cart, simulated orders | Implemented and tested locally |
-| Bearer MCP, typed schemas, one-use checkout | Verified with the official TypeScript SDK over HTTP |
+| Bearer MCP, typed schemas, one-use checkout | Verified with the official TypeScript SDK and MCP Inspector CLI over HTTP |
 | Chat, confirmation, live cart, trace, SSE and reorder | Implemented. Chromium verified ordering, status advancement and cancellation. |
 | Language | Rule-based English and limited Hinglish. Optional OpenAI search fallback has not been tested against a live model. |
 | Voice and suggestions | Browser speech input/output depend on browser permissions and support. Time-of-day prompt uses India time. |
@@ -115,6 +126,12 @@ npm run smoke -- https://twiggy-genie-eight-mocha.vercel.app
 ```
 
 The check creates an isolated evaluation user, requests a chat preview, verifies the saved cart through the MCP SDK and logs out. It never places an order. Without a URL, `npm run smoke` exercises a local HTTP server. Vercel production builds run that same check against the configured storage before promotion. This build check does not cover public routing or deployment protection.
+
+For a full simulator check, run the following only against a Twiggy test or demo deployment. It creates two fresh evaluation accounts, tests all eight tools and schema discovery, rejects cross-user checkout and tracking, verifies the diet and budget checks, places one simulated order, attempts to reuse the confirmation, then tracks and cancels the order. Both sessions are logged out. It fails if the server reports temporary storage.
+
+```sh
+npm run check:mcp -- https://twiggy-genie-eight-mocha.vercel.app
+```
 
 ## Deploy on Vercel
 

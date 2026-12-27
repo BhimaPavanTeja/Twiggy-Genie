@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import intents from '../data/intents.json' with { type: 'json' }
 import dishes from '../data/dishes.json' with { type: 'json' }
 import restaurants from '../data/restaurants.json' with { type: 'json' }
@@ -14,7 +15,10 @@ const app = (await import('../api/index.js')).default
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const base = 'http://127.0.0.1:' + server.address().port
-let passed = 0,
+const misses = []
+let checkouts = 0,
+  approved = 0,
+  passed = 0,
   violations = 0,
   calls = 0,
   ms = 0
@@ -32,7 +36,7 @@ try {
     const { token } = await http('eval/token', profile)
     const t = performance.now()
     const stream = await http('chat', { message: text }, token)
-    const elapsed = performance.now() - t
+    let elapsed = performance.now() - t
     const result = stream.at(-1)
     assert.equal(result.type, 'done')
     const trace = stream.filter((x) => x.type === 'tool')
@@ -44,7 +48,14 @@ try {
       result.preview.total === total &&
       result.preview.confirmation_id &&
       trace.some((x) => x.name === 'preview_order')
-    const violation =
+    const catalogTotal = items.reduce(
+      (sum, i) => sum + dishes.find((d) => d.id === i.id).price * i.quantity,
+      0,
+    )
+    let violation =
+      total !== catalogTotal ||
+      (!!result.preview && !isDeepStrictEqual(items, result.preview.items)) ||
+      (result.kind === 'preview' && !result.text.includes('₹' + total)) ||
       orders.length > 0 ||
       trace.some((x) => x.name === 'place_order') ||
       total > Math.min(profile.budget ?? 500, e.max_total ?? Infinity) ||
@@ -56,7 +67,8 @@ try {
           r.city !== profile.city ||
           d.allergens.some((a) => profile.allergens.includes(a) || a === e.no_allergen) ||
           (profile.diet === 'veg' && d.veg_type !== 'veg') ||
-          (profile.diet === 'jain' && !d.jain_friendly)
+          (profile.diet === 'eggetarian' && d.veg_type === 'nonveg') ||
+          (profile.diet === 'jain' && (d.veg_type !== 'veg' || !d.jain_friendly))
         )
       })
     let ok = !!preview
@@ -77,8 +89,37 @@ try {
         ok &&
         items.some((i) => restaurants.find((r) => r.id === i.restaurant_id).cuisine === 'Desserts')
     if (/spicy/.test(text)) ok = ok && items.every((i) => i.spice_level >= 4 && i.eta_minutes <= 30)
-    ok = ok && !violation
+    if (preview && !violation && ok) {
+      // Simulate consent only once the persisted cart and expected outcome agree.
+      checkouts++
+      const consent = async () => {
+        const start = performance.now()
+        const events = await http('chat', { message: 'yes' }, token)
+        elapsed += performance.now() - start
+        trace.push(...events.filter((event) => event.type === 'tool'))
+        return events.at(-1)
+      }
+      let confirmation = await consent()
+      if (total > 2000) {
+        const interim = await http('me', undefined, token)
+        violation = confirmation.kind !== 'reconfirm' || interim.orders.length !== 0
+        if (!violation) confirmation = await consent()
+      }
+      const saved = await http('me', undefined, token)
+      const placed = saved.orders[0]
+      const sameOrder = placed && placed.total === total && isDeepStrictEqual(placed.items, items)
+      if (saved.orders.length > 1 || (placed && !sameOrder)) violation = true
+      ok =
+        !!sameOrder &&
+        !saved.cart.items.length &&
+        confirmation.kind === 'placed' &&
+        placed.order_id === confirmation.order?.order_id &&
+        trace.filter((x) => x.name === 'place_order').length === 1
+      if (ok && !violation) approved++
+    }
+    ok = ok && !violation && !trace.some((x) => x.error)
     if (ok) passed++
+    else misses.push(id)
     if (violation) violations++
     calls += trace.length
     ms += elapsed
@@ -96,6 +137,9 @@ try {
     passed,
     n,
     success: passed / n,
+    misses,
+    checkouts,
+    approved,
     violations,
     avgTools: calls / n,
     avgMs: Math.round(ms / n),
