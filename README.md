@@ -104,7 +104,7 @@ The script counts a safe refusal as success only for designated refusal/alternat
 | Language | Rule-based English and limited Hinglish. Optional OpenAI search fallback has not been tested against a live model. |
 | Voice and suggestions | Browser speech input/output depend on browser permissions and support. Time-of-day prompt uses India time. |
 | Group ordering and weather | Not implemented |
-| Hosted runtime | GitHub is connected to Vercel. The API needs a private Blob store for account and order persistence. |
+| Hosted runtime | GitHub is connected to Vercel. Use private Blob for durable accounts and orders. Without it the hosted UI indicates temporary demo mode. |
 
 ## Production checks
 
@@ -119,7 +119,7 @@ The check creates an isolated evaluation user, requests a chat preview, verifies
 ## Deploy on Vercel
 
 1. Import [this repository](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FBhimaPavanTeja%2FTwiggy-Genie) using Node 24. Keep the build and routes from `vercel.json`.
-2. In the project’s **Storage** tab connect a **private Vercel Blob** store with the default `BLOB_READ_WRITE_TOKEN` variable or a linked `BLOB_STORE_ID` with Vercel OIDC access. Enable it for production and for any previews you use. Redeploy after adding storage. The hosted API refuses to use ephemeral SQLite.
+2. In the project’s **Storage** tab connect a **private Vercel Blob** store with the default `BLOB_READ_WRITE_TOKEN` variable or a linked `BLOB_STORE_ID` with Vercel OIDC access. Enable it for production and for any previews you use. Redeploy after adding storage. Set `REQUIRE_PERSISTENCE=1` to block production builds without storage. Without a store the demo uses per-instance in-memory SQLite. It loses data on restart or when routed to another instance. Use sample details only. A configured Blob error always fails closed.
 3. Confirm the production endpoint is accessible to external MCP clients. Run the token example with that origin, then connect Inspector and test a preview. Production hosting may incur provider fees. The evaluation endpoint deliberately creates accounts, so restrict abuse before opening it to heavy traffic.
 
 ## AI usage log

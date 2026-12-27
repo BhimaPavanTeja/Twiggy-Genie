@@ -380,7 +380,12 @@ function App() {
       <main>
         <section className="chat">
           <div className="bar">
-            <span className="online"></span>Genie is online
+            <span className="online"></span>
+            {!ready
+              ? 'Connecting…'
+              : data.demoMode
+                ? 'Demo · Sessions can reset'
+                : 'Genie is online'}
             <div className="spacer" />
             {messages.length > 0 && (
               <button
@@ -555,7 +560,11 @@ function App() {
           )}
           {modal === 'Account' && (
             <div className="account">
-              <p>{data.email || 'Guest session · Sign in to save your orders.'}</p>
+              <p>
+                {data.demoMode
+                  ? 'Temporary demo. Accounts, sessions and orders can expire between requests. Use sample details only.'
+                  : data.email || 'Guest session · Sign in to save your orders.'}
+              </p>
               <button onClick={() => show('Orders')}>
                 <ReceiptText size={17} />
                 Orders

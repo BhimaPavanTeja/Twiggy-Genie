@@ -1,7 +1,7 @@
 import express from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
-import { account, login, create } from '../lib/store.js'
+import { account, login, create, demoMode } from '../lib/store.js'
 import { execute, profileSchema, view, track, invalidate } from '../lib/commerce.js'
 import { remote } from '../lib/mcp.js'
 import { chat } from '../lib/genie.js'
@@ -13,6 +13,7 @@ app.use(express.static('public'))
 app.use(express.json({ limit: '32kb' }))
 app.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store')
+  if (demoMode) res.set('X-Twiggy-Storage', 'temporary')
   next()
 })
 const limit = rateLimit({ windowMs: 60000, limit: 90, standardHeaders: true, legacyHeaders: false })
@@ -34,6 +35,7 @@ app.post('/api/logout', async (req, res) => {
 app.get('/api/me', (req, res) => {
   const u = req.account.user
   res.json({
+    demoMode,
     canConfirm: !!u.chatConfirmation && u.pending?.expires_at > Date.now(),
     profile: u.profile,
     email: u.email,

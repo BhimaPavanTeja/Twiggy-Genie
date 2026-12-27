@@ -33,7 +33,7 @@ Each authenticated request loads a single account. The remote SDK server is stat
 | Conversation | Embedded in account | Last 30 turns with trace summaries, active constraints, chat preview reference and first approval flag |
 | Order | UUID within account | Immutable line and delivery snapshot, total, ETA, creation time and cancellation state |
 
-See [store.js](lib/store.js). SQLite uses `accounts(id, data, version)` with conditional updates. On Vercel, a private object per account uses uncached reads and conditional writes with the previous ETag. New accounts disallow overwriting. A concurrent write invalidates the stale update. A chat turn commits once before streaming the final response. A remote tool persists its mutation before acknowledging success.
+See [store.js](lib/store.js). SQLite uses `accounts(id, data, version)` with conditional updates. On Vercel without a linked store, a clearly labeled temporary demo keeps SQLite in process memory. Worker changes invalidate the session. Set `REQUIRE_PERSISTENCE=1` to require durable storage. With private Vercel Blob, one object per account uses uncached reads and conditional writes with the previous ETag. New accounts disallow overwriting. A concurrent write invalidates the stale update. A chat turn commits once before streaming the final response. A remote tool persists its mutation before acknowledging success.
 
 ## Ordering decisions
 

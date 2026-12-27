@@ -20,14 +20,16 @@ export async function smoke(base) {
     assert.ok(res.ok, path + ' returned HTTP ' + res.status)
     return res
   }
-  const { token } = await (
-    await post('/api/eval/token', {
-      city: 'Bengaluru',
-      diet: 'veg',
-      allergens: ['peanut'],
-      budget: 500,
-    })
-  ).json()
+  const issued = await post('/api/eval/token', {
+    city: 'Bengaluru',
+    diet: 'veg',
+    allergens: ['peanut'],
+    budget: 500,
+  })
+  if (issued.headers.get('X-Twiggy-Storage') === 'temporary') {
+    console.warn('Demo mode. Connect a private Vercel Blob store for durable sessions.')
+  }
+  const { token } = await issued.json()
   assert.ok(typeof token === 'string' && token.length > 0, 'Missing evaluation token')
   headers.Authorization = 'Bearer ' + token
   try {
