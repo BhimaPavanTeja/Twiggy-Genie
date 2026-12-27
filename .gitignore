@@ -1,0 +1,10 @@
+node_modules/
+.env*
+!.env.example
+.vercel/
+.local/
+data/raw/
+*.zip
+public/app.js
+public/*.woff2
+public/*-license.txt
