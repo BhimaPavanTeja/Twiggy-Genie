@@ -2,7 +2,7 @@
 
 Order from a six-city Indian food catalogue through a browser chat or any Streamable HTTP MCP client. This is a simulation. No money changes hands and no restaurant receives an order.
 
-[Architecture and data model](ARCHITECTURE.md) · [Dataset notes](data/README.md) · [Configuration](.env.example)
+[Vercel app](https://twiggy-genie-eight-mocha.vercel.app) · [Architecture and data model](ARCHITECTURE.md) · [Dataset notes](data/README.md) · [Configuration](.env.example)
 
 ![Twiggy Genie assistant with a live cart and dietary preferences](docs/genie.png)
 
@@ -104,12 +104,22 @@ The script counts a safe refusal as success only for designated refusal/alternat
 | Language | Rule-based English and limited Hinglish. Optional OpenAI search fallback has not been tested against a live model. |
 | Voice and suggestions | Browser speech input/output depend on browser permissions and support. Time-of-day prompt uses India time. |
 | Group ordering and weather | Not implemented |
-| Hosted runtime | Vercel configuration included. Private Blob and live deployment require a connected Vercel account. |
+| Hosted runtime | GitHub is connected to Vercel. The API needs a private Blob store for account and order persistence. |
+
+## Production checks
+
+The production MCP endpoint is `https://twiggy-genie-eight-mocha.vercel.app/mcp`. To verify the public routes after deployment, run the following from the repository root.
+
+```sh
+npm run smoke -- https://twiggy-genie-eight-mocha.vercel.app
+```
+
+The check creates an isolated evaluation user, requests a chat preview, verifies the saved cart through the MCP SDK and logs out. It never places an order. Without a URL, `npm run smoke` exercises a local HTTP server. Vercel production builds run that same check against the configured storage before promotion. This build check does not cover public routing or deployment protection.
 
 ## Deploy on Vercel
 
 1. Import [this repository](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FBhimaPavanTeja%2FTwiggy-Genie) using Node 24. Keep the build and routes from `vercel.json`.
-2. In the project’s **Storage** tab connect a **private Vercel Blob** store with the default `BLOB_READ_WRITE_TOKEN` variable. Enable it for production and for any previews you use. Redeploy after adding storage. The hosted API refuses to use ephemeral SQLite.
+2. In the project’s **Storage** tab connect a **private Vercel Blob** store with the default `BLOB_READ_WRITE_TOKEN` variable or a linked `BLOB_STORE_ID` with Vercel OIDC access. Enable it for production and for any previews you use. Redeploy after adding storage. The hosted API refuses to use ephemeral SQLite.
 3. Confirm the production endpoint is accessible to external MCP clients. Run the token example with that origin, then connect Inspector and test a preview. Production hosting may incur provider fees. The evaluation endpoint deliberately creates accounts, so restrict abuse before opening it to heavy traffic.
 
 ## AI usage log

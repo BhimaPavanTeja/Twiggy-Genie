@@ -5,6 +5,9 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 process.env.DB_PATH = ':memory:'
 delete process.env.BLOB_READ_WRITE_TOKEN
+delete process.env.BLOB_STORE_ID
+delete process.env.VERCEL
+delete process.env.VERCEL_ENV
 delete process.env.OPENAI_API_KEY
 const app = (await import('../api/index.js')).default
 const server = app.listen(0, '127.0.0.1')

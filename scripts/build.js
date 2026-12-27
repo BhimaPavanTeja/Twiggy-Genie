@@ -18,3 +18,8 @@ await build({
   outfile: 'public/app.js',
   define: { 'process.env.NODE_ENV': '"production"' },
 })
+
+// A static bundle alone cannot establish that the deployed commerce API works.
+if (process.env.VERCEL_ENV === 'production') {
+  await import('./smoke.js')
+}

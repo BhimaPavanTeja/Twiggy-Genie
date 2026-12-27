@@ -12,7 +12,8 @@
     "test": "node --test",
     "eval": "node scripts/eval.js",
     "seed": "node scripts/seed.js",
-    "build": "node scripts/build.js"
+    "build": "node scripts/build.js",
+    "smoke": "node scripts/smoke.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
